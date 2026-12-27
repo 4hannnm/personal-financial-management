@@ -2,8 +2,8 @@ import type { Database } from "bun:sqlite";
 import { loadBudget, setMonthlyBudget } from "./budgets";
 import { isValidMonth, todayInMakassar } from "./calendar";
 import {
-  createExpense, deleteExpense, findExpense, InvalidInput, listCategories, updateExpense,
-  type Expense, type ExpenseInput, type FormErrors,
+  builtInCategories, createExpense, deleteExpense, findExpense, InvalidInput, listCategories, otherCategory, updateExpense,
+  type Category, type Expense, type ExpenseInput,
 } from "./expenses";
 import { loadMonthlySummary } from "./monthly";
 import { budgetPage, deletePage, errorPage, expensePage, overviewPage, type ExpenseFields } from "./views";
@@ -32,6 +32,8 @@ function fieldsFrom(form: FormData): ExpenseFields {
   return {
     amountIdr: String(form.get("amountIdr") ?? ""),
     categoryId: String(form.get("categoryId") ?? ""),
+    categoryName: String(form.get("categoryName") ?? ""),
+    description: form.has("description") ? String(form.get("description")) : undefined,
     paymentMethod: String(form.get("paymentMethod") ?? ""),
     date: String(form.get("date") ?? ""),
   };
@@ -42,11 +44,27 @@ function integer(value: string): number {
 }
 
 function inputFrom(fields: ExpenseFields): ExpenseInput {
-  return { ...fields, amountIdr: integer(fields.amountIdr), categoryId: integer(fields.categoryId), paymentMethod: fields.paymentMethod as ExpenseInput["paymentMethod"] };
+  let categoryId: ExpenseInput["categoryId"] = integer(fields.categoryId);
+  if (fields.categoryId === otherCategory) categoryId = otherCategory;
+  else if (!builtInCategories.has(categoryId)) categoryId = NaN;
+  return {
+    ...fields,
+    amountIdr: integer(fields.amountIdr),
+    categoryId,
+    paymentMethod: fields.paymentMethod as ExpenseInput["paymentMethod"],
+  };
 }
 
-function existingFields(expense: Expense): ExpenseFields {
-  return { date: expense.date, paymentMethod: expense.paymentMethod, amountIdr: String(expense.amountIdr), categoryId: String(expense.categoryId) };
+function existingFields(expense: Expense, categories: Category[]): ExpenseFields {
+  const isCustom = !builtInCategories.has(expense.categoryId);
+  return {
+    date: expense.date,
+    paymentMethod: expense.paymentMethod,
+    amountIdr: String(expense.amountIdr),
+    categoryId: isCustom ? otherCategory : String(expense.categoryId),
+    categoryName: isCustom ? categories.find(({ id }) => id === expense.categoryId)?.name : undefined,
+    description: expense.description ?? "",
+  };
 }
 
 async function formData(request: Request): Promise<FormData> {
@@ -114,7 +132,8 @@ export function createRequestHandler(db: Database, localOrigin: string, clock = 
         const expense = findExpense(db, id);
         if (!expense) return missing();
         if (request.method === "GET" && expenseMatch[2] === "edit") {
-          return html(expensePage(expense.id, existingFields(expense), listCategories(db), expense.date.slice(0, 7)));
+          const categories = listCategories(db);
+          return html(expensePage(expense.id, existingFields(expense, categories), categories, expense.date.slice(0, 7)));
         }
         if (request.method === "GET" && expenseMatch[2] === "delete") {
           return html(deletePage(expense, listCategories(db).find((category) => category.id === expense.categoryId)!.name));
