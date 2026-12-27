@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { openDatabase } from "../src/db";
+import { findExpense, listCategories } from "../src/expenses";
 import { createRequestHandler } from "../src/routes";
 
 const origin = "http://127.0.0.1:3000";
@@ -42,6 +43,55 @@ test("preserves_form_values_on_error", async () => {
   expect(body).toContain('value="45000"');
   expect(body).toContain('value="2026-12-23"');
   expect(body).toContain("Pilih kategori pengeluaran.");
+});
+
+test("validates custom categories and optional descriptions on the server", async () => {
+  using db = openDatabase(":memory:");
+  const handle = createRequestHandler(db, origin);
+  const blank = await handle(request("/expenses", { ...valid, categoryId: "other", categoryName: "  ", description: "detail" }));
+  expect(blank.status).toBe(422);
+  const body = await blank.text();
+  expect(body).toContain("Masukkan nama kategori.");
+  expect(body).toContain('value="other" selected');
+  expect(body).toContain('value="detail"');
+
+  const long = await handle(request("/expenses", { ...valid, categoryId: "other", categoryName: "a".repeat(61), description: "b".repeat(201) }));
+  expect(long.status).toBe(422);
+  const messages = await long.text();
+  expect(messages).toContain("Nama kategori maksimal 60 karakter.");
+  expect(messages).toContain("Keterangan maksimal 200 karakter.");
+  const builtIn = await handle(request("/expenses", { ...valid, categoryId: "other", categoryName: "Transportasi" }));
+  expect(builtIn.status).toBe(422);
+  expect(await builtIn.text()).toContain("Pilih kategori ini dari daftar.");
+  expect(listCategories(db)).toHaveLength(3);
+  expect(findExpense(db, 1)).toBeNull();
+});
+
+test("persists and safely shows custom category and description in history", async () => {
+  using db = openDatabase(":memory:");
+  const handle = createRequestHandler(db, origin);
+  const custom = { ...valid, categoryId: "other", categoryName: "  Hobi & koleksi  ", description: "  Buku <edisi lama>  " };
+  const saved = await handle(request("/expenses", custom));
+  expect(saved.status).toBe(303);
+  expect(findExpense(db, 1)?.description).toBe("Buku <edisi lama>");
+  const history = await (await handle(request(saved.headers.get("Location")!))).text();
+  expect(history).toContain("<strong>Hobi &amp; koleksi</strong>");
+  expect(history).toContain("<span>Buku &lt;edisi lama&gt;</span>");
+
+  expect((await handle(request("/expenses", { ...custom, description: "" }))).status).toBe(303);
+  expect(findExpense(db, 2)?.categoryId).toBe(findExpense(db, 1)?.categoryId);
+  expect(findExpense(db, 2)?.description).toBeNull();
+  expect(listCategories(db)).toHaveLength(4);
+
+  const edit = await (await handle(request("/expenses/1/edit"))).text();
+  expect(edit).toContain('value="other" selected');
+  expect(edit).toContain('value="Hobi &amp; koleksi"');
+  expect(edit).toContain('value="Buku &lt;edisi lama&gt;"');
+  expect((await handle(request("/expenses", { ...valid, categoryId: String(findExpense(db, 1)!.categoryId) }))).status).toBe(422);
+  expect((await handle(request("/expenses/1", { ...valid, categoryId: "other", categoryName: custom.categoryName }))).status).toBe(303);
+  expect(findExpense(db, 1)?.description).toBe("Buku <edisi lama>");
+  expect((await handle(request("/expenses/1", { ...custom, description: " " }))).status).toBe(303);
+  expect(findExpense(db, 1)?.description).toBeNull();
 });
 
 test("shows_makassar_month_and_rejects_invalid_months", async () => {
