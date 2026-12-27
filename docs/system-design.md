@@ -14,8 +14,8 @@ Proses membuka database dan menjalankan migrasi sebelum menampilkan ringkasan. J
 
 | Data | Kolom utama | Aturan |
 | --- | --- | --- |
-| `categories` | `id`, `name` | Nama unik. Rilis pertama memakai daftar kategori bawaan. |
-| `expenses` | `id`, `amount_idr`, `category_id`, `payment_method`, `expense_date` | Nominal berupa rupiah bulat positif. Kategori merujuk ke kategori yang ada. Cara bayar berupa tunai, rekening, atau e-wallet. Tanggal disimpan sebagai tanggal kalender `YYYY-MM-DD`. |
+| `categories` | `id`, `name` | Nama unik. Dropdown menampilkan kategori bawaan dan opsi Lainnya untuk mengisi nama kategori secara manual. |
+| `expenses` | `id`, `amount_idr`, `category_id`, `description`, `payment_method`, `expense_date` | Nominal berupa rupiah bulat positif. Kategori merujuk ke nama yang tersimpan. Keterangan bersifat opsional. Cara bayar berupa tunai, rekening, atau e-wallet. Tanggal disimpan sebagai tanggal kalender `YYYY-MM-DD`. |
 | `monthly_budgets` | `month`, `limit_idr` | Bulan `YYYY-MM` adalah kunci unik. Batas berupa rupiah bulat positif. Bulan tanpa baris berarti batas belum diatur. |
 
 `expenses.expense_date` diberi indeks untuk pencarian bulanan. Aplikasi memvalidasi tanggal kalender dan nilai input sebelum menyimpan. Database menegakkan referensi kategori, pilihan cara bayar, batas positif, dan keunikan bulan.
