@@ -1,0 +1,6 @@
+node_modules/
+public/assets/
+playwright-report/
+test-results/
+*.sqlite3
+*.sqlite3-*
