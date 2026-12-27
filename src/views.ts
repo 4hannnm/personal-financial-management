@@ -1,8 +1,14 @@
 import { adjacentMonth } from "./calendar";
-import { paymentLabels, type Category, type Expense, type FormErrors } from "./expenses";
+import {
+  builtInCategories, categoryNameMaxLength, defaultDescriptionExample, descriptionMaxLength,
+  otherCategory, paymentLabels, type Category, type Expense, type FormErrors,
+} from "./expenses";
 import type { MonthlySummary } from "./monthly";
 
-export type ExpenseFields = Record<"amountIdr" | "categoryId" | "paymentMethod" | "date", string>;
+export type ExpenseFields = Record<"amountIdr" | "categoryId" | "paymentMethod" | "date", string> & {
+  categoryName?: string;
+  description?: string;
+};
 
 const monthFormat = new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", month: "long", year: "numeric" });
 const monthName = new Intl.DateTimeFormat("id-ID", { timeZone: "UTC", month: "long" });
@@ -99,7 +105,9 @@ function transactions(summary: MonthlySummary, categories: Category[]): string {
         const payment = paymentLabels[expense.paymentMethod];
         const description = `${label}, ${amount}, ${payment} pada ${date}`;
         return `<li>
-          <div class="expense-name"><strong>${label}</strong><span>${date} · ${payment}</span></div>
+          <div class="expense-name"><strong>${label}</strong>
+          ${expense.description ? `<span>${escape(expense.description)}</span>` : ""}
+          <span>${date} · ${payment}</span></div>
           <strong class="expense-amount">${amount}</strong>
           <div class="expense-actions"><a class="button small" href="/expenses/${expense.id}/edit" aria-label="Ubah ${description}">Ubah</a>
           <a class="button small" href="/expenses/${expense.id}/delete" aria-label="Hapus ${description}">Hapus</a></div>
@@ -168,6 +176,13 @@ function attributes(name: keyof FormErrors, errors: FormErrors): string {
 export function expensePage(id: number | null, values: ExpenseFields, categories: Category[], month: string, errors: FormErrors = {}): string {
   const title = id === null ? "Tambah pengeluaran" : "Ubah pengeluaran";
   const action = id === null ? `/expenses?month=${month}` : `/expenses/${id}`;
+  const customCategory = values.categoryId === otherCategory;
+  const descriptionExample = builtInCategories.get(Number(values.categoryId))?.descriptionExample ?? defaultDescriptionExample;
+  const categoryOptions = categories.flatMap(({ id, name }) => {
+    const builtIn = builtInCategories.get(id);
+    if (!builtIn) return [];
+    return `<option value="${id}" data-description-example="${escape(builtIn.descriptionExample ?? defaultDescriptionExample)}" ${values.categoryId === String(id) ? "selected" : ""}>${escape(name)}</option>`;
+  }).join("");
   return layout(title, `<main class="form-layout"><section class="panel form-card">
     <h1>${title}</h1>
     ${errors.form ? `<p class="error" role="alert">${escape(errors.form)}</p>` : ""}
@@ -176,10 +191,17 @@ export function expensePage(id: number | null, values: ExpenseFields, categories
       <input type="text" inputmode="numeric" pattern="[0-9]{1,16}" required name="amountIdr" id="amountIdr" value="${escape(values.amountIdr)}" ${attributes("amountIdr", errors)}>
       ${fieldError("amountIdr", errors)}</div>
       <div class="field"><label for="categoryId">Kategori</label>
-      <select name="categoryId" id="categoryId" required ${attributes("categoryId", errors)}>
+      <select name="categoryId" id="categoryId" data-other-category="${otherCategory}" required ${attributes("categoryId", errors)}>
         <option value="">Pilih kategori</option>
-        ${categories.map(({ id: categoryId, name }) => `<option value="${categoryId}" ${values.categoryId === String(categoryId) ? "selected" : ""}>${escape(name)}</option>`).join("")}
+        ${categoryOptions}
+        <option value="${otherCategory}" ${customCategory ? "selected" : ""}>Lainnya</option>
       </select>${fieldError("categoryId", errors)}</div>
+      <div class="field" id="category-name-field" ${customCategory ? "" : "hidden"}><label for="categoryName">Nama kategori</label>
+      <input type="text" name="categoryName" id="categoryName" maxlength="${categoryNameMaxLength}" pattern=".*\\S.*" value="${escape(values.categoryName ?? "")}" ${customCategory ? "required" : "disabled"} ${attributes("categoryName", errors)}>
+      ${fieldError("categoryName", errors)}</div>
+      <div class="field"><label for="description">Keterangan (opsional)</label>
+      <input type="text" name="description" id="description" maxlength="${descriptionMaxLength}" placeholder="${escape(descriptionExample)}" data-default-example="${escape(defaultDescriptionExample)}" value="${escape(values.description ?? "")}" ${attributes("description", errors)}>
+      ${fieldError("description", errors)}</div>
       <div class="field"><label for="date">Tanggal</label>
       <input type="date" name="date" id="date" min="0001-01-01" max="9999-12-31" required value="${escape(values.date)}" ${attributes("date", errors)}>
       ${fieldError("date", errors)}</div>
