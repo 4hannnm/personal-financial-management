@@ -14,10 +14,10 @@ export function openDatabase(path: string): Database {
     db.exec("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
     db.transaction(() => {
       const version = db.query<{ user_version: number }, []>("PRAGMA user_version").get()!.user_version;
-      if (version === 1) return;
-      if (version !== 0) throw new Error("Versi database tidak didukung oleh aplikasi ini.");
+      if (version === 2) return;
+      if (version !== 0 && version !== 1) throw new Error("Versi database tidak didukung oleh aplikasi ini.");
 
-      db.exec(`
+      if (version === 0) db.exec(`
         CREATE TABLE categories (
           id INTEGER PRIMARY KEY,
           name TEXT NOT NULL UNIQUE
@@ -40,8 +40,8 @@ export function openDatabase(path: string): Database {
         ) STRICT;
         INSERT INTO categories (id, name) VALUES
           (1, 'Makan & minum'), (2, 'Transportasi'), (3, 'Kebutuhan rumah');
-        PRAGMA user_version = 1;
       `);
+      db.exec("ALTER TABLE expenses ADD COLUMN description TEXT; PRAGMA user_version = 2;");
     }).immediate();
     return db;
   } catch (error) {
