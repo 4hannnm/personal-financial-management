@@ -4,6 +4,23 @@ const buttons = [...document.querySelectorAll<HTMLButtonElement>(".legend-button
 
 if (canvas && dialog && buttons.length) setupChart(canvas, dialog, buttons);
 
+const category = document.querySelector<HTMLSelectElement>("#categoryId");
+const categoryNameField = document.querySelector<HTMLElement>("#category-name-field");
+const categoryName = document.querySelector<HTMLInputElement>("#categoryName");
+const description = document.querySelector<HTMLInputElement>("#description");
+
+if (category && categoryNameField && categoryName && description) {
+  const syncCategory = () => {
+    const custom = category.value === category.dataset.otherCategory;
+    categoryNameField.hidden = !custom;
+    categoryName.disabled = !custom;
+    categoryName.required = custom;
+    description.placeholder = category.selectedOptions[0]?.dataset.descriptionExample ?? description.dataset.defaultExample ?? "";
+  };
+  category.addEventListener("change", syncCategory);
+  syncCategory();
+}
+
 function setupChart(canvas: HTMLCanvasElement, dialog: HTMLDialogElement, buttons: HTMLButtonElement[]) {
   const context = canvas.getContext("2d");
   const title = dialog.querySelector("#category-detail-title");
